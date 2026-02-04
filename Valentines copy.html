@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Valentine 💘</title>
+  <style>
+    :root{
+      --bg1:#0b1020;
+      --bg2:#1a0f1f;
+      --text:#f6f7ff;
+      --accent:#ff4d6d;
+      --accent2:#ff9bb3;
+      --card:#ffffff10;
+      --card2:#ffffff14;
+      --shadow:0 22px 60px #00000055;
+      --radius:22px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      display:grid;
+      place-items:center;
+      color:var(--text);
+      font:16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background:
+        radial-gradient(1200px 800px at 10% 10%, #ff4d6d22, transparent 55%),
+        radial-gradient(900px 700px at 90% 20%, #b5179e22, transparent 55%),
+        linear-gradient(135deg, var(--bg1), var(--bg2));
+      overflow:hidden; /* prevent scrollbars */
+    }
+
+    .card{
+      width:min(720px,100%);
+      padding:28px;
+      border-radius:var(--radius);
+      background:linear-gradient(180deg,var(--card2),var(--card));
+      border:1px solid #ffffff1c;
+      box-shadow:var(--shadow);
+      position:relative;
+      z-index:2;
+      transition:opacity .4s ease, transform .4s ease;
+    }
+    .card.hidden{
+      opacity:0;
+      transform:scale(.9);
+      pointer-events:none;
+    }
+
+    h1{
+      margin:0 0 16px;
+      font-size:clamp(26px,4vw,44px);
+      letter-spacing:-.5px;
+    }
+
+    .ynArea{ position:relative; height:62px; }
+
+    button{
+      appearance:none;
+      border:0;
+      border-radius:14px;
+      padding:12px 16px;
+      font-weight:900;
+      cursor:pointer;
+      user-select:none;
+    }
+
+    #yesBtn{
+      position:absolute;
+      left:0;
+      top:0;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      color:#160610;
+      z-index:3;
+    }
+
+    /* IMPORTANT: No is viewport-based (so clamp works) */
+    #noBtn{
+      position:fixed;
+      left:0;
+      top:0;
+      background:#ffffff12;
+      border:1px solid #ffffff1f;
+      color:var(--text);
+      z-index:4;
+      will-change:left, top;
+    }
+
+    /* CENTER MESSAGE */
+    .overlay{
+      position:fixed;
+      inset:0;
+      display:grid;
+      place-items:center;
+      pointer-events:none;
+      z-index:5;
+    }
+    .message{
+      display:flex;
+      align-items:center;
+      gap:14px;
+      font-size:clamp(20px,3vw,30px);
+      font-weight:900;
+      padding:24px 28px;
+      border-radius:20px;
+      background:linear-gradient(180deg,var(--card2),var(--card));
+      border:1px solid #ffffff22;
+      box-shadow:0 28px 80px #00000077;
+      transform:scale(.6);
+      opacity:0;
+    }
+    .message.show{
+      animation:pop .35s cubic-bezier(.2,.8,.2,1) forwards;
+    }
+    @keyframes pop{
+      0%{transform:scale(.6);opacity:0}
+      60%{transform:scale(1.1);opacity:1}
+      100%{transform:scale(1);opacity:1}
+    }
+    .heart{font-size:36px}
+
+    /* FIREWORKS */
+    #fx{
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      z-index:1;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="fx"></canvas>
+
+<div class="overlay">
+  <div class="message" id="msg">
+    <span class="heart">❤️</span>
+    <span>Congratulations now you are my Valentines!</span>
+  </div>
+</div>
+
+<div class="card" id="card">
+  <h1>Will you be my valentine? 💘</h1>
+  <div class="ynArea" id="ynArea">
+    <button id="yesBtn">Yes 💖</button>
+    <button id="noBtn">No 🙈</button>
+  </div>
+</div>
+
+<script>
+  /* ---------- NO BUTTON: escape box, stay inside browser window ---------- */
+  const noBtn = document.getElementById("noBtn");
+
+  function clamp(n,min,max){ return Math.max(min, Math.min(max, n)); }
+
+  function viewportBox(){
+    // visualViewport handles iOS Safari dynamic bars correctly
+    const vv = window.visualViewport;
+    const width  = vv ? vv.width  : document.documentElement.clientWidth;
+    const height = vv ? vv.height : document.documentElement.clientHeight;
+    const offsetLeft = vv ? vv.offsetLeft : 0;
+    const offsetTop  = vv ? vv.offsetTop  : 0;
+    return { width, height, offsetLeft, offsetTop };
+  }
+
+  // Start the "No" button exactly where it visually is (inside the card),
+  // then it can move anywhere — but will be clamped to the viewport.
+  let x = 0, y = 0, vx = 0, vy = 0;
+  function syncNoStartPos(){
+    const r = noBtn.getBoundingClientRect();
+    x = r.left;
+    y = r.top;
+    noBtn.style.left = x + "px";
+    noBtn.style.top  = y + "px";
+  }
+
+  // initial position: place it near the Yes button (inside the card)
+  // We do this after layout.
+  window.addEventListener("load", () => {
+    // Put it next to the yes button visually first
+    const area = document.getElementById("ynArea").getBoundingClientRect();
+    noBtn.style.left = (area.left + 160) + "px";
+    noBtn.style.top  = (area.top) + "px";
+    syncNoStartPos();
+  });
+
+  function dodge(px, py){
+    const b = noBtn.getBoundingClientRect();
+    const cx = b.left + b.width/2;
+    const cy = b.top  + b.height/2;
+
+    const dx = cx - px;
+    const dy = cy - py;
+    const d  = Math.hypot(dx, dy);
+
+    const trigger = 160;
+    if(d > trigger) return;
+
+    const accel = 28;
+    vx += (dx/(d||1)) * accel;
+    vy += (dy/(d||1)) * accel;
+
+    // damping
+    vx *= 0.6;
+    vy *= 0.6;
+
+    const vp = viewportBox();
+    const minX = vp.offsetLeft;
+    const minY = vp.offsetTop;
+    const maxX = vp.offsetLeft + vp.width  - b.width;
+    const maxY = vp.offsetTop  + vp.height - b.height;
+
+    x = clamp(x + vx, minX, maxX);
+    y = clamp(y + vy, minY, maxY);
+
+    noBtn.style.left = x + "px";
+    noBtn.style.top  = y + "px";
+  }
+
+  window.addEventListener("pointermove", e => dodge(e.clientX, e.clientY));
+  window.addEventListener("pointerdown", e => dodge(e.clientX, e.clientY));
+
+  // If viewport changes (mobile bars), re-clamp safely
+  if(window.visualViewport){
+    visualViewport.addEventListener("resize", () => {
+      const b = noBtn.getBoundingClientRect();
+      const vp = viewportBox();
+      x = clamp(x, vp.offsetLeft, vp.offsetLeft + vp.width - b.width);
+      y = clamp(y, vp.offsetTop,  vp.offsetTop  + vp.height - b.height);
+      noBtn.style.left = x + "px";
+      noBtn.style.top  = y + "px";
+    });
+  }
+
+  /* ---------- NORMAL FIREWORKS (2 minutes) ---------- */
+  const canvas = document.getElementById("fx");
+  const ctx = canvas.getContext("2d");
+
+  function resizeCanvas(){
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+    ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  }
+  resizeCanvas(); addEventListener("resize", resizeCanvas);
+
+  let particles = [], running = false;
+
+  function explode(cx, cy){
+    const count = 120;
+    const hue = Math.random() * 360;
+    for(let i=0;i<count;i++){
+      const a = Math.random() * Math.PI * 2;
+      const s = Math.random() * 6 + 2;
+      particles.push({
+        x:cx, y:cy,
+        vx:Math.cos(a) * s,
+        vy:Math.sin(a) * s,
+        g:0.08,
+        a:1,
+        hue
+      });
+    }
+    if(!running){ running = true; requestAnimationFrame(tick); }
+  }
+
+  function tick(){
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    particles = particles.filter(p => p.a > 0.05);
+    for(const p of particles){
+      p.vx *= .98; p.vy *= .98; p.vy += p.g;
+      p.x += p.vx; p.y += p.vy; p.a *= .96;
+      ctx.globalAlpha = p.a;
+      ctx.fillStyle = `hsl(${p.hue},90%,65%)`;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,2.2,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if(particles.length) requestAnimationFrame(tick);
+    else running = false;
+  }
+
+  /* ---------- YES CLICK ---------- */
+  const yesBtn = document.getElementById("yesBtn");
+  const card = document.getElementById("card");
+  const msg = document.getElementById("msg");
+
+  yesBtn.onclick = () => {
+    card.classList.add("hidden");
+    msg.classList.add("show");
+
+    const end = Date.now() + 120000;
+    const timer = setInterval(() => {
+      explode(
+        Math.random() * (innerWidth - 200) + 100,
+        Math.random() * (innerHeight * 0.5) + 80
+      );
+      if(Date.now() > end) clearInterval(timer);
+    }, 350);
+  };
+</script>
+</body>
+</html>
